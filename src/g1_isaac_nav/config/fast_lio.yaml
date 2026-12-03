@@ -1,0 +1,59 @@
+/**:
+  ros__parameters:
+    use_sim_time: true
+
+    common:
+      map_frame: odom
+      lidar_frame: lidar_link
+      imu_frame: base_link
+      base_frame: base_link
+      visualization_frame: base
+      time_sync_en: false
+
+    preprocess:
+      lidar_type: 2
+      scan_line: 32
+      scan_rate: 10
+      timestamp_unit: 0
+      blind: 0.30
+      blind_for_human_pilot: 0.0
+
+    mapping:
+      acc_cov: 0.01
+      gyr_cov: 0.01
+      b_acc_cov: 0.00001
+      b_gyr_cov: 0.00001
+      fov_degree: 360.0
+      det_range: 30.0
+      extrinsic_est_en: false
+      # base_link(pelvis) -> LiDAR. Matches the real G1 mid360_link height:
+      # pelvis->torso 0.044 m + torso->mid360 0.41618 m (g1_29dof.urdf).
+      extrinsic_T: [0.0, 0.0, 0.4602]
+      extrinsic_R: [1.0, 0.0, 0.0,
+                    0.0, 1.0, 0.0,
+                    0.0, 0.0, 1.0]
+
+    gravity_alignment:
+      enable_gravity_alignment: false
+      g_base: [0.0, 0.0, -1.0]
+
+    filter_size_map: 0.20
+    point_filter_num_for_preprocessing: 1
+    point_filter_num: 2
+    max_iteration: 4
+    cube_side_length: 200.0
+    extrinsics_timeout_s: 10.0
+    verbose: false
+    runtime_pos_log_enable: false
+
+    publish:
+      path_en: true
+      scan_publish_en: true
+      dense_publish_en: false
+      scan_lidarframe_pub_en: false
+      scan_bodyframe_pub_en: false
+      scan_baseframe_pub_en: true
+
+    pcd_save:
+      pcd_save_en: false
+      interval: -1

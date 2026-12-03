@@ -1,0 +1,90 @@
+# Named rooms.
+#
+# Coordinates are in the FROZEN map frame -- only meaningful when
+# navigating against a saved map (navigation_frozen.launch.py).
+# Under live SLAM the origin moves every run.
+#
+# Managed by room_manager_gui; hand-editing is fine too.
+# room_goal_server re-reads on mtime change, so a save takes
+# effect without a restart.
+#
+# A room is two things, and they are not the same shape:
+#
+#   goal point  x, y, yaw -- where 'go to this room' walks to and
+#               which way to face. Put it somewhere standable.
+#   region      polygon -- which
+#               floor area counts as being IN the room. Drives
+#               /g1_nav/current_room, i.e. which place an
+#               observation is attributed to. Never a goal.
+#
+# Prefer polygon: a circle big enough to reach a room's corners
+# also reaches into the corridor. Record one by selecting the room
+# and pressing 'Add corner here' at each corner (3 minimum).
+rooms:
+  A:
+    x: 2.7
+    y: -1.518
+    yaw: -0.5
+  B:
+    polygon:
+    - - -1.348
+      - -1.68
+    - - 0.45
+      - -1.353
+    - - 0.956
+      - -1.286
+    - - 1.239
+      - -1.908
+    - - 1.43
+      - -2.757
+    - - -1.325
+      - -3.341
+    x: 0.1
+    y: -2.4
+    yaw: 3.0
+  C:
+    polygon:
+    - - 0.687
+      - 0.899
+    - - 0.938
+      - -0.399
+    - - 1.199
+      - -0.693
+    - - 1.839
+      - -0.5
+    - - 3.218
+      - -0.718
+    - - 3.915
+      - -0.591
+    - - 3.685
+      - 0.401
+    - - 3.194
+      - 0.298
+    - - 3.03
+      - 1.158
+    x: 2.0
+    y: 0.5
+    yaw: -0.3
+  D:
+    polygon:
+    - - -1.602
+      - 0.368
+    - - 0.598
+      - 0.908
+    - - 0.84
+      - -0.383
+    - - 0.752
+      - -1.159
+    - - 0.403
+      - -1.268
+    - - -0.737
+      - -1.407
+    - - -1.42
+      - -1.403
+    x: 0.0
+    y: -0.2
+    yaw: 3.4
+  START:
+    x: 0.0
+    y: 0.0
+    yaw: 0.0

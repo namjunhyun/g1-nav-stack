@@ -1,0 +1,68 @@
+# Where the colour camera sits on the robot: base_link -> camera_color_optical_frame.
+#
+# HOW THESE WERE OBTAINED (2026-09-08)
+#
+#   x, z   TAPE MEASURED, from the lidar. The MID360 sits 0.46018 m directly
+#          above base_link (see base_to_lidar_static_tf), which gives a visible
+#          reference to run a tape from -- the pelvis origin is not findable by
+#          eye. Measured 13 cm horizontal and 12 cm vertical from the lidar to
+#          the lens, so z = 0.12 + 0.46018.
+#   y      assumed 0. The mount plate holds the camera on the centreline.
+#   pitch  NOT DETERMINED. See below.
+#   roll   assumed 0.
+#   yaw    assumed 0.
+#
+# ACCURACY, AND WHY IT IS ACCEPTED
+#
+# Projection error against a chair whose true position was read off its lidar
+# return: about 29 cm at 1.4 m. The operator accepted this rather than spend
+# more of the session on it, and the arithmetic supports that: the four zone
+# goal points sit 0.37-0.79 m from their own boundaries, so an object placed
+# near a goal point still lands in the right zone with 29 cm of error.
+#
+#   OPERATING RULE: place objects within about 0.3 m of a zone's goal point.
+#   An object near a zone BOUNDARY can be attributed to the wrong zone.
+#
+# WHY pitch IS STILL UNKNOWN
+#
+# Two observations were collected and they were of the same chair position
+# (same pixel, same range), which is one distinct constraint. Sweeping pitch
+# over the whole plausible range against that data:
+#
+#   x = +0.13   best pitch -23.8 deg   residual 17.5 cm
+#   x = -0.13   best pitch  +9.8 deg   residual 17.5 cm
+#
+# The residual does not drop below 17.5 cm at ANY pitch, and the two mirror
+# hypotheses fit equally well. That is what one point looks like: the angle is
+# not determined by it, and neither is the sign of x. pitch is therefore left
+# at 0 -- an assumption, not a measurement.
+#
+# TO FINISH IT LATER (10 minutes, robot must stand still)
+#
+#   scripts/calibrate_camera_mount.py --watch --object chair --x 0.13 --z 0.580
+#
+# then click the chair in RViz at THREE OR MORE DIFFERENT RANGES -- roughly
+# 1.5 m, 2.5 m, 3.5 m, and one off to the side. Different ranges are the whole
+# point: at a single range, a pitch error and a range bias are the same thing.
+# With x pinned by the tape, two good observations already determine pitch.
+#
+# Frame convention. base_link is the pelvis, x forward, y left, z up (REP 103).
+# camera_color_optical_frame is the OPTICAL frame: z out of the lens, x right,
+# y down. camera_tf.py builds that change of axes separately from the mount
+# tilt below, so the two cannot be confused for one another.
+
+camera_mount:
+  # true because the values below are good enough for zone attribution under
+  # the operating rule above -- NOT because every number is measured. pitch is
+  # assumed. Downstream stops marking objects provisional when this is true.
+  measured: true
+
+  # Translation, base_link -> camera, in metres.
+  x: 0.13        # tape: 13 cm forward of the lidar, which is on the pelvis axis
+  y: 0.0         # assumed: camera on the centreline
+  z: 0.580       # tape: 12 cm above the lidar (0.12 + 0.46018)
+
+  # Tilt of the camera body, radians. pitch > 0 looks DOWN.
+  roll: 0.0
+  pitch: 0.0     # ASSUMED, not measured -- see the note above
+  yaw: 0.0

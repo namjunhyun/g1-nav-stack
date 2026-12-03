@@ -1,0 +1,102 @@
+# slam_toolbox in LOCALIZATION mode against a FROZEN serialized map, for
+# navigation_frozen.launch.py. Derived from config/slam_toolbox.yaml (our
+# mapping params) with the mode switched — scan matching still runs and
+# map->odom is still published, but the map itself never changes while the
+# robot navigates (the proven reference workflow: never live-map while
+# navigating).
+#
+# map_file_name is the base path of a serialized posegraph pair
+# (<name>.posegraph + <name>.data) produced by scripts/save_map.sh — the
+# value below is only a fallback default; navigation_frozen.launch.py
+# overrides it with its `map` launch argument.
+slam_toolbox:
+  ros__parameters:
+    use_sim_time: false
+    solver_plugin: solver_plugins::CeresSolver
+    ceres_linear_solver: SPARSE_NORMAL_CHOLESKY
+    ceres_preconditioner: SCHUR_JACOBI
+    ceres_trust_strategy: LEVENBERG_MARQUARDT
+    ceres_dogleg_type: TRADITIONAL_DOGLEG
+    ceres_loss_function: None
+
+    mode: localization
+    map_file_name: /home/junhyun/g1_isaac_nav_ws/maps/office
+    # Start localized at the map's serialization origin (where mapping began).
+    # If a future session needs to start elsewhere, set this false and give
+    # map_start_pose instead.
+    map_start_at_dock: true
+
+    map_frame: map
+    odom_frame: odom
+    base_frame: base_link
+    scan_topic: /scan
+    use_map_saver: true
+
+    resolution: 0.05
+    max_laser_range: 30.0
+    minimum_time_interval: 0.10
+    transform_publish_period: 0.05
+    # 5 s. At the stock 1.0 the whole occupancy grid is republished every
+    # second even though a frozen map never changes, and RViz clears and
+    # re-uploads the texture each time -- which is what the map flickering
+    # was (2026-09-10).
+    #
+    # It cannot simply be turned off. This interval is also the delay before
+    # the FIRST publication, so 300 s left RViz with no map at all for five
+    # minutes; the topic is transient-local but there has to be something to
+    # latch. 5 s is a fifth of the redraws and the map is up almost at once.
+    map_update_interval: 5.0
+    transform_timeout: 0.30
+    tf_buffer_duration: 30.0
+    stack_size_to_use: 40000000
+    throttle_scans: 1
+
+    use_scan_matching: true
+    use_scan_barycenter: true
+    minimum_travel_distance: 0.10
+    minimum_travel_heading: 0.10
+    scan_buffer_size: 20
+    scan_buffer_maximum_scan_distance: 30.0
+    link_match_minimum_response_fine: 0.10
+    link_scan_maximum_distance: 2.0
+    # In localization mode "loop closure" search is what re-anchors the robot
+    # to the frozen graph; keep it on with the mapping-tuned windows.
+    loop_search_maximum_distance: 4.0
+    # Off for scenario 4, and arguably it should have been off all along in
+    # localization mode. The map is frozen, so there is no new loop to close;
+    # what the search does instead is re-fit the live scan to map features when
+    # the two disagree. Scenarios 1 to 3 never disagreed. Scenario 4 puts
+    # barriers in the room that are not in the recorded map, the fit degrades,
+    # and a false match snapped the pose by 0.59 m and 8.6 deg -- the same scale
+    # as correlation_search_space_dimension, 0.5 m. Scenarios 1 to 3 ran with
+    # this true; the change is recorded with their results.
+    do_loop_closing: false
+    loop_match_minimum_chain_size: 10
+    loop_match_maximum_variance_coarse: 3.0
+    loop_match_minimum_response_coarse: 0.35
+    loop_match_minimum_response_fine: 0.45
+
+    # 0.5 m lets a single scan match move the pose half a metre. With the
+    # scenario 4 barriers in the room -- structure the frozen map does not
+    # contain -- the matcher kept finding a better fit half a metre away and
+    # the pose walked off by 0.59 m and 12 deg. FAST-LIO's odometry is
+    # lidar-inertial and good over these distances, so the correction is
+    # tightened and odometry is trusted more.
+    correlation_search_space_dimension: 0.5
+    correlation_search_space_resolution: 0.01
+    correlation_search_space_smear_deviation: 0.10
+    loop_search_space_dimension: 8.0
+    loop_search_space_resolution: 0.05
+    loop_search_space_smear_deviation: 0.03
+    distance_variance_penalty: 0.5
+    angle_variance_penalty: 1.0
+    fine_search_angle_offset: 0.00349
+    coarse_search_angle_offset: 0.349
+    coarse_angle_resolution: 0.0349
+    minimum_angle_penalty: 0.9
+    minimum_distance_penalty: 0.5
+    use_response_expansion: true
+    min_pass_through: 2
+    occupancy_threshold: 0.10
+    # No interactive editing during navigation runs.
+    enable_interactive_mode: false

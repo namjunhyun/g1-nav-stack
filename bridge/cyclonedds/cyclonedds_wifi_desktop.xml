@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!--
+  Desktop pinned to the wifi dongle, for testing whether the robot link can run
+  without the cable. Peers are listed explicitly: an access point may drop or
+  rate-limit multicast, and SPDP discovery then silently never completes.
+-->
+<CycloneDDS xmlns="https://cdds.io/config">
+  <Domain Id="any">
+    <General>
+      <Interfaces>
+        <NetworkInterface name="wlx78205137ef40" priority="default" multicast="default" />
+      </Interfaces>
+      <AllowMulticast>spdp</AllowMulticast>
+    </General>
+    <Discovery>
+      <Peers>
+        <Peer address="192.168.50.119"/>
+        <Peer address="192.168.50.211"/>
+      </Peers>
+    </Discovery>
+  </Domain>
+</CycloneDDS>

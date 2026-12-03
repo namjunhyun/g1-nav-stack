@@ -1,0 +1,437 @@
+amcl:
+  ros__parameters:
+    use_sim_time: false
+    alpha1: 0.10
+    alpha2: 0.10
+    alpha3: 0.10
+    alpha4: 0.10
+    alpha5: 0.10
+    base_frame_id: base_link
+    global_frame_id: map
+    odom_frame_id: odom
+    scan_topic: scan
+    robot_model_type: nav2_amcl::OmniMotionModel
+    laser_model_type: likelihood_field
+    laser_likelihood_max_dist: 2.0
+    laser_max_range: 30.0
+    laser_min_range: 0.10
+    max_beams: 120
+    min_particles: 300
+    max_particles: 1500
+    pf_err: 0.05
+    pf_z: 0.99
+    resample_interval: 1
+    recovery_alpha_fast: 0.0
+    recovery_alpha_slow: 0.0
+    save_pose_rate: 0.5
+    sigma_hit: 0.2
+    z_hit: 0.5
+    z_max: 0.05
+    z_rand: 0.5
+    z_short: 0.05
+    tf_broadcast: true
+    transform_tolerance: 1.0
+    update_min_a: 0.02
+    update_min_d: 0.01
+    set_initial_pose: true
+    always_reset_initial_pose: false
+    initial_pose:
+      x: 0.0
+      y: 0.0
+      z: 0.0
+      yaw: 0.0
+
+map_server:
+  ros__parameters:
+    use_sim_time: false
+    yaml_filename: ""
+
+map_saver:
+  ros__parameters:
+    use_sim_time: false
+    save_map_timeout: 5.0
+    free_thresh_default: 0.25
+    occupied_thresh_default: 0.65
+    map_subscribe_transient_local: true
+
+planner_server:
+  ros__parameters:
+    use_sim_time: false
+    expected_planner_frequency: 3.0   # matches the BT's RateController
+    planner_plugins: [GridBased]
+    GridBased:
+      # NavFn instead of SmacPlanner2D. Smac2D treats inflated cells as
+      # untraversable, and with inflation on, indoor space near any wall or
+      # desk reads 99-100 -- so it returned "no valid path found" for goals
+      # that were plainly reachable, and even for goals whose own cell was
+      # merely inflated (measured: robot cell 0, goal cell 99, whole second
+      # half of the straight line 99-100). NavFn treats inflation as a cost
+      # gradient to avoid where possible rather than a wall, which is what
+      # we want: prefer clearance, but still go through a tight spot instead
+      # of refusing to move. This is also what the reference stack uses.
+      plugin: nav2_navfn_planner::NavfnPlanner
+      tolerance: 0.5
+      use_astar: false
+      allow_unknown: true
+
+controller_server:
+  ros__parameters:
+    use_sim_time: false
+    # 10 Hz, matching the reference: 20 Hz recomputation for a 0.15 m/s
+    # walker just amplifies odometry noise into command jitter.
+    controller_frequency: 10.0
+    costmap_update_timeout: 0.5
+    min_x_velocity_threshold: 0.001
+    min_y_velocity_threshold: 0.001
+    min_theta_velocity_threshold: 0.001
+    failure_tolerance: 0.5
+    progress_checker_plugins: [progress_checker]
+    goal_checker_plugins: [goal_checker]
+    controller_plugins: [FollowPath]
+    progress_checker:
+      # With the dead-zone snap now guaranteeing commands are walkable,
+      # "no progress" is a real stall again -- detect it in 30 s instead of
+      # waiting 2 minutes (120 s was a band-aid for dead-zone stalls).
+      plugin: nav2_controller::SimpleProgressChecker
+      required_movement_radius: 0.30
+      movement_time_allowance: 30.0
+    goal_checker:
+      # SimpleGoalChecker, NOT StoppedGoalChecker. StoppedGoalChecker also
+      # requires measured speed < trans_stopped_velocity, but this robot has
+      # no reachable speed between 0 and its ~0.20 m/s minimum gait: every
+      # floor in this stack (regulated_linear_scaling_min_speed 0.22,
+      # min_approach_linear_velocity 0.22, the bridge's 0.22 snap) keeps
+      # reported speed at ~0.22 while moving. The velocity gate would never
+      # be satisfied, the goal would never be declared reached, and the
+      # robot would orbit it forever -- the exact failure this was meant to
+      # prevent.
+      # 0.06m xy was tried and is physically unachievable: the robot cannot
+      # brake into a 6 cm window from a 0.20+ m/s minimum gait. Raised to
+      # 0.25 (the reference's value) now that the measured minimum speed is
+      # higher than first thought, so one step covers more ground.
+      plugin: nav2_controller::SimpleGoalChecker
+      stateful: true
+      # 0.10 m: tight, at operator request. This is below one walking step
+      # (~0.22 m/s x one gait cycle), so expect the occasional extra
+      # correction step near the goal.
+      # Loosened 2026-09-08 from 0.10 / 0.175. A walking humanoid cannot
+      # place itself to a centimetre or hold ten degrees: it turned on the
+      # spot trying to satisfy the yaw and never declared arrival. The
+      # camera sets the real bound on yaw -- its field of view is 89.8 deg
+      # measured, so anything inside +-45 deg still has the zone's object
+      # in frame, and 0.60 rad is 34 deg with margin to spare.
+      xy_goal_tolerance: 0.25
+      # 0.175 rad (10 deg) -- tight, as requested.
+      # Note this is the TOLERANCE only. The rotation command speed must
+      # stay at or above the robot's response floor (~0.5 rad/s): an earlier
+      # attempt lowered the command speed alongside the tolerance and the
+      # robot stopped responding to in-place rotation altogether, sitting
+      # still while the bridge sent vyaw=-0.25 forever. Tolerance and
+      # command speed are independent knobs; only this one gets tightened.
+      # 0.087 rad = 5 deg, at the operator's request (2026-09-10).
+      #
+      # Tighter than the 0.175 rad (10 deg) that already failed once: the
+      # robot turned on the spot trying to satisfy it and never declared
+      # arrival, which is why this was loosened to 0.60 on 2026-09-08. The
+      # camera does not need it either -- its field of view is 89.8 deg
+      # measured, so anything within +-45 deg is already in frame.
+      #
+      # THE SYMPTOM TO WATCH FOR: the robot reaches the goal point, then
+      # rotates back and forth in place and never reports REACHED. If that
+      # happens the run is stuck, not slow -- raise this back to 0.60 (a
+      # ros2 param set on /controller_server takes effect at once, no
+      # restart) rather than waiting it out.
+      yaw_goal_tolerance: 0.087
+    FollowPath:
+      plugin: nav2_regulated_pure_pursuit_controller::RegulatedPurePursuitController
+      desired_linear_vel: 0.28
+      lookahead_dist: 0.60
+      min_lookahead_dist: 0.30
+      max_lookahead_dist: 0.90
+      lookahead_time: 1.5
+      rotate_to_heading_angular_vel: 0.50   # must be >= the bridge's MIN_ANG or turns are ignored
+      # see the costmaps' note: 0.30 is a cliff a stale TF falls off
+      transform_tolerance: 1.0
+      use_velocity_scaled_lookahead_dist: true
+      # Real robot has a minimum-viable-gait speed between 0.18 and 0.20 m/s
+      # (measured 2026-08-10 standing on the floor: 0.18 produced no motion;
+      # 0.20/0.24/0.28 all walked, and 0.24 held a full commanded 5 s). Nav2's own
+      # velocity regulation (curvature near-goal slowdown, approach
+      # slowdown) was commanding speeds inside that dead zone, which reads
+      # as "starts walking, then stops before arriving" even though cmd_vel
+      # never goes to a hard zero. Floor both regulation minimums above the
+      # threshold with margin.
+      min_approach_linear_velocity: 0.22
+      approach_velocity_scaling_dist: 0.40   # start easing off later, so it reaches the goal instead of creeping
+      use_collision_detection: true
+      max_allowed_time_to_collision_up_to_carrot: 0.8
+      use_regulated_linear_velocity_scaling: true
+      use_cost_regulated_linear_velocity_scaling: false
+      regulated_linear_scaling_min_radius: 0.90
+      regulated_linear_scaling_min_speed: 0.22
+      cost_scaling_dist: 0.60
+      cost_scaling_gain: 1.0
+      inflation_cost_scaling_factor: 2.0   # must match the costmap inflation layer
+      use_rotate_to_heading: true
+      allow_reversing: false
+      # 0.6 rad: with a 10 deg goal tolerance the robot needs to be willing
+      # to turn in place to hit the heading, so this is back down from the
+      # 1.0 used with the loose tolerance.
+      rotate_to_heading_min_angle: 0.6
+      max_angular_accel: 1.20
+      max_robot_pose_search_dist: 10.0
+      stateful: true
+
+local_costmap:
+  local_costmap:
+    ros__parameters:
+      use_sim_time: false
+      # 0.30 s (nav2's default) is a cliff, not a tolerance.
+      # ControllerServer::isGoalReached() transforms the goal pose into this
+      # costmap's frame using THIS value, and IGNORES the transform's return
+      # value: when the TF is older than the tolerance the transform fails and
+      # the goal pose is left default-initialised at (0, 0). The robot's odom
+      # coordinates start at the origin, so it is inside xy_goal_tolerance of
+      # that phantom goal before it moves -- "Reached the goal!" is announced
+      # with three metres to walk, bt_navigator reports success, and the trial
+      # records an arrival that never happened, silently.
+      # Measured 2026-09-09: the Jetson's clock was 1.425 s behind, TF age
+      # 1.48 s, /cmd_vel pinned at 0.000, four sessions lost to it. The clock
+      # is now synced sub-second by start_jetson.sh, but a clock is not
+      # something to stake a run on: 1.0 s so a hiccup degrades instead of
+      # inventing an arrival.
+      transform_tolerance: 1.0
+      update_frequency: 10.0
+      publish_frequency: 5.0
+      global_frame: odom
+      robot_base_frame: base_link
+      rolling_window: true
+      width: 10
+      height: 10
+      resolution: 0.05
+      footprint: "[[0.28, 0.30], [0.28, -0.30], [-0.24, -0.30], [-0.24, 0.30]]"
+      # Trimmed hard on 2026-09-10 at the operator's call: the robot fits
+      # through these doorways and the costmap was saying it did not.
+      # Standing 0.6 m from a wall its OWN cell came out at 99 (inscribed)
+      # and the planner then refused every goal including the room it was
+      # in -- reachable set empty, nothing moved, no error anywhere.
+      #
+      #   footprint_padding 0.03 -> 0.0    gains 3 cm on every side
+      #
+      # Inflation was cut to 0.12 in the same edit and that was a mistake,
+      # corrected the same day. Inflation does not BLOCK anything: past the
+      # inscribed radius it only adds cost, and it is the only thing pushing
+      # a path off a wall. With it at 0.12 the planner reached A along a
+      # route that came within 10.0 cm of a wall, because thirteen
+      # centimetres out the cost was already zero and the shortest line won.
+      # Widened to 0.55 with a gentle 2.0 falloff the same route keeps
+      # 51.5 cm -- five times the clearance, through the same gap.
+      #
+      # Keep the two apart when tuning: the footprint decides what is
+      # PASSABLE, inflation decides what is PREFERRED.
+      #
+      # This buys clearance and spends margin. The footprint itself
+      # (0.52 x 0.60 m) is untouched, so a path still cannot cross an
+      # obstacle -- but the robot will now pass closer to one than before,
+      # and a humanoid that sways will sometimes brush it.
+      footprint_padding: 0.0
+      plugins: [obstacle_layer, inflation_layer]
+      obstacle_layer:
+        plugin: nav2_costmap_2d::ObstacleLayer
+        enabled: true
+        observation_sources: scan
+        scan:
+          topic: /scan
+          data_type: LaserScan
+          clearing: true
+          marking: true
+          obstacle_max_range: 20.0
+          obstacle_min_range: 0.10
+          raytrace_max_range: 25.0
+          raytrace_min_range: 0.10
+          max_obstacle_height: 2.0
+      inflation_layer:
+        plugin: nav2_costmap_2d::InflationLayer
+        # 0.30 m: just above the robot's ~0.27 m inscribed radius, so the
+        # costmap encodes the robot's own half-width and the planner won't
+        # route through gaps it cannot fit -- while staying far below the
+        # 0.55 that walled off indoor passages. Nav2 will still warn that
+        # this is under the 0.4528 circumscribed radius; that only means
+        # collision checking uses the slower full-footprint path, which is
+        # fine at 0.25 m/s. Low cost_scaling spreads a gradient rather than
+        # building a hard wall.
+        cost_scaling_factor: 2.0
+        inflation_radius: 0.55
+      always_send_full_costmap: true
+
+global_costmap:
+  global_costmap:
+    ros__parameters:
+      use_sim_time: false
+      # 0.30 s (nav2's default) is a cliff, not a tolerance.
+      # ControllerServer::isGoalReached() transforms the goal pose into this
+      # costmap's frame using THIS value, and IGNORES the transform's return
+      # value: when the TF is older than the tolerance the transform fails and
+      # the goal pose is left default-initialised at (0, 0). The robot's odom
+      # coordinates start at the origin, so it is inside xy_goal_tolerance of
+      # that phantom goal before it moves -- "Reached the goal!" is announced
+      # with three metres to walk, bt_navigator reports success, and the trial
+      # records an arrival that never happened, silently.
+      # Measured 2026-09-09: the Jetson's clock was 1.425 s behind, TF age
+      # 1.48 s, /cmd_vel pinned at 0.000, four sessions lost to it. The clock
+      # is now synced sub-second by start_jetson.sh, but a clock is not
+      # something to stake a run on: 1.0 s so a hiccup degrades instead of
+      # inventing an arrival.
+      transform_tolerance: 1.0
+      update_frequency: 5.0
+      publish_frequency: 5.0
+      global_frame: map
+      robot_base_frame: base_link
+      resolution: 0.05
+      # false: unknown cells are treated as free, not as obstacles. With
+      # true, anything the lidar hasn't swept yet blocks planning, so the
+      # robot refuses to move toward unexplored space -- unusable while
+      # mapping live. The planner's allow_unknown: true only helps if the
+      # costmap doesn't mark unknown as lethal in the first place.
+      track_unknown_space: false
+      footprint: "[[0.28, 0.30], [0.28, -0.30], [-0.24, -0.30], [-0.24, 0.30]]"
+      # Trimmed hard on 2026-09-10 at the operator's call: the robot fits
+      # through these doorways and the costmap was saying it did not.
+      # Standing 0.6 m from a wall its OWN cell came out at 99 (inscribed)
+      # and the planner then refused every goal including the room it was
+      # in -- reachable set empty, nothing moved, no error anywhere.
+      #
+      #   footprint_padding 0.03 -> 0.0    gains 3 cm on every side
+      #
+      # Inflation was cut to 0.12 in the same edit and that was a mistake,
+      # corrected the same day. Inflation does not BLOCK anything: past the
+      # inscribed radius it only adds cost, and it is the only thing pushing
+      # a path off a wall. With it at 0.12 the planner reached A along a
+      # route that came within 10.0 cm of a wall, because thirteen
+      # centimetres out the cost was already zero and the shortest line won.
+      # Widened to 0.55 with a gentle 2.0 falloff the same route keeps
+      # 51.5 cm -- five times the clearance, through the same gap.
+      #
+      # Keep the two apart when tuning: the footprint decides what is
+      # PASSABLE, inflation decides what is PREFERRED.
+      #
+      # This buys clearance and spends margin. The footprint itself
+      # (0.52 x 0.60 m) is untouched, so a path still cannot cross an
+      # obstacle -- but the robot will now pass closer to one than before,
+      # and a humanoid that sways will sometimes brush it.
+      footprint_padding: 0.0
+      # obstacle_layer restored 2026-08-10. It had been removed because live
+      # /scan kept marking the robot's own cell as occupied ("Start
+      # occupied", planner refused to plan even right after a clear) -- that
+      # was self-detection of the robot's legs, now excluded in
+      # pointcloud_to_laserscan by range (range_min 0.55) rather than by
+      # cutting the height band above furniture. With legs no longer in the
+      # scan, the planner can use live obstacles again.
+      plugins: [static_layer, obstacle_layer, inflation_layer]
+      static_layer:
+        plugin: nav2_costmap_2d::StaticLayer
+        map_subscribe_transient_local: true
+      obstacle_layer:
+        plugin: nav2_costmap_2d::ObstacleLayer
+        enabled: true
+        observation_sources: scan
+        scan:
+          topic: /scan
+          data_type: LaserScan
+          clearing: true
+          marking: true
+          obstacle_max_range: 20.0
+          obstacle_min_range: 0.10
+          raytrace_max_range: 25.0
+          raytrace_min_range: 0.10
+          max_obstacle_height: 2.0
+      inflation_layer:
+        plugin: nav2_costmap_2d::InflationLayer
+        # 0.30 m: just above the robot's ~0.27 m inscribed radius, so the
+        # costmap encodes the robot's own half-width and the planner won't
+        # route through gaps it cannot fit -- while staying far below the
+        # 0.55 that walled off indoor passages. Nav2 will still warn that
+        # this is under the 0.4528 circumscribed radius; that only means
+        # collision checking uses the slower full-footprint path, which is
+        # fine at 0.25 m/s. Low cost_scaling spreads a gradient rather than
+        # building a hard wall.
+        cost_scaling_factor: 2.0
+        inflation_radius: 0.55
+      always_send_full_costmap: true
+
+smoother_server:
+  ros__parameters:
+    use_sim_time: false
+    smoother_plugins: [simple_smoother]
+    simple_smoother:
+      plugin: nav2_smoother::SimpleSmoother
+      tolerance: 1.0e-10
+      max_its: 1000
+      do_refinement: true
+
+behavior_server:
+  ros__parameters:
+    use_sim_time: false
+    local_costmap_topic: local_costmap/costmap_raw
+    global_costmap_topic: global_costmap/costmap_raw
+    local_footprint_topic: local_costmap/published_footprint
+    global_footprint_topic: global_costmap/published_footprint
+    cycle_frequency: 10.0
+    local_frame: odom
+    global_frame: map
+    robot_base_frame: base_link
+    transform_tolerance: 1.0
+    simulate_ahead_time: 1.5
+    max_rotational_vel: 0.80
+    min_rotational_vel: 0.10
+    rotational_acc_lim: 1.20
+    # spin/backup/drive_on_heading recoveries REMOVED: when path-following
+    # stalls, the default BT runs these, and on a real humanoid an
+    # unprompted in-place spin or backward walk reads as "the robot is
+    # moving randomly." Backup was also useless here anyway (its 0.025 m/s
+    # command is below the ~0.15 m/s minimum gait speed). Keep only wait --
+    # the BT's costmap-clear + wait is enough to recover from transient
+    # stalls without surprise motion.
+    behavior_plugins: [wait]
+    wait:
+      plugin: nav2_behaviors::Wait
+
+bt_navigator:
+  ros__parameters:
+    use_sim_time: false
+    global_frame: map
+    robot_base_frame: base_link
+    odom_topic: /odom
+    default_nav_to_pose_bt_xml: /home/junhyun/g1_isaac_nav_ws/install/g1_isaac_nav/share/g1_isaac_nav/config/navigate_to_pose_no_spin.xml
+    bt_loop_duration: 10
+    default_server_timeout: 20
+    wait_for_service_timeout: 1000
+    action_server_result_timeout: 900.0
+    # navigate_through_poses dropped: its stock BT hard-requires the spin
+    # action server at load time, which we intentionally don't run.
+    navigators: [navigate_to_pose]
+    navigate_to_pose:
+      plugin: nav2_bt_navigator::NavigateToPoseNavigator
+
+velocity_smoother:
+  ros__parameters:
+    use_sim_time: false
+    smoothing_frequency: 20.0
+    scale_velocities: false
+    feedback: OPEN_LOOP
+    max_velocity: [0.35, 0.20, 0.60]
+    # vx floor 0.0: allow_reversing is false and -0.10 reverse was inside
+    # the gait dead zone anyway (generated only useless commands).
+    min_velocity: [0.0, -0.20, -0.60]
+    # Faster accel so the ramp-up spends ~0.1 s (not 0.3 s) inside the
+    # un-walkable 0..0.16 band; the Jetson-side snap covers what's left.
+    # Reference uses up to 2.5.
+    max_accel: [1.50, 0.80, 1.20]
+    max_decel: [-1.60, -1.00, -1.50]
+    odom_topic: /odom
+    odom_duration: 0.10
+    # [0,0,0]: the smoother's deadband can't cover the real gait dead zone
+    # (0..0.16) anyway, and the Jetson-side snap_to_gait_min handles it
+    # properly (scale-up, not zeroing). Reference also uses [0,0,0].
+    deadband_velocity: [0.0, 0.0, 0.0]
+    velocity_timeout: 0.50

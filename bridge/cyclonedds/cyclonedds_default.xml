@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!--
+  No interface pinning: Cyclone picks as it would with CYCLONEDDS_URI unset.
+
+  Needed because start scripts substitutes the robot-LAN config
+  when CYCLONEDDS_URI is empty, and that config names enp3s0, which is DOWN
+  with the robot switched off. The test suite deliberately runs with the
+  variable unset, so a child that gets the robot-LAN config lands on a
+  different interface set from its parent and the two never discover each
+  other -- the module's log stays empty and every assertion reads as a
+  behavioural failure rather than a connectivity one.
+
+  Use this to say "whatever the default is" explicitly, where a plain unset is
+  not available.
+-->
+<CycloneDDS xmlns="https://cdds.io/config">
+  <Domain Id="any"/>
+</CycloneDDS>

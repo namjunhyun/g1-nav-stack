@@ -1,0 +1,376 @@
+# Nav2 params for the REAL G1 — MPPI controller port of the trcp/g1_ws proven
+# real-robot config (src/g1_navigation/g1_navigation/params/nav2.yaml, ROS2
+# Humble), adapted to ROS2 Jazzy and to OUR measured constraints:
+#   - gait dead zone (measured 2026-08-10 on the floor): 0.18 m/s produced no
+#     motion, 0.20+ walked -> floor at 0.22; angular 0.30 was marginal, 0.40+
+#     reliable
+#   - max test speeds: vx 0.35, vy 0.20, wz 0.60
+# Intended for the FROZEN-MAP workflow (navigation_frozen.launch.py):
+# slam_toolbox in localization mode provides map->odom and publishes the saved
+# /map — so there is NO amcl and NO map_server section here on purpose.
+#
+# Humble -> Jazzy MPPI translation notes (verified against the jazzy branch of
+# ros-navigation/navigation2 and the installed /opt/ros/jazzy headers):
+#   - ObstaclesCritic (Humble) -> CostCritic (Jazzy-recommended replacement)
+#   - VelocityDeadbandCritic param is `deadband_velocities` (plural) in Jazzy,
+#     was `deadband_velocity` in Humble
+#   - PathAngleCritic `forward_preference: true` (Humble) -> `mode: 0` (Jazzy)
+#   - vy/wz constraints are symmetric in Jazzy: only vy_max / wz_max exist
+#     (the reference's vy_min was ignored even on Humble)
+#   - Jazzy adds ax_max/ax_min/ay_max/ay_min/az_max acceleration constraints;
+#     set to match velocity_smoother so sampled trajectories are realizable
+
+planner_server:
+  ros__parameters:
+    use_sim_time: false
+    expected_planner_frequency: 5.0
+    planner_plugins: [GridBased]
+    # Planner choice: keep Smac2D (what our RPP config already runs) instead
+    # of switching to the reference's NavFn, but raise tolerance 0.25 -> 0.5
+    # to match their proven goal-tolerance behavior. Rationale: NavFn-vs-Smac2D
+    # makes little difference for a 0.25 m/s robot in an office; keeping the
+    # same planner as the parallel RPP tuning isolates the controller as the
+    # only variable between the two configs, and Smac2D's smoothed paths suit
+    # MPPI's PathAlign/PathFollow critics fine.
+    GridBased:
+      # NavFn, not SmacPlanner2D: Smac2D treats inflated cells as
+      # untraversable, so with inflation on, indoor space near any wall reads
+      # 99-100 and plainly reachable goals came back "no valid path found".
+      # Kept identical to nav2_real.yaml on purpose.
+      plugin: nav2_navfn_planner::NavfnPlanner
+      tolerance: 0.5
+      use_astar: false
+      allow_unknown: true
+      tolerance: 0.5
+      downsample_costmap: false
+      allow_unknown: true
+      max_iterations: 1000000
+      max_on_approach_iterations: 1000
+      max_planning_time: 2.0
+      cost_travel_multiplier: 2.0
+      use_final_approach_orientation: false
+      smooth_path: true
+
+controller_server:
+  ros__parameters:
+    use_sim_time: false
+    # 10 Hz per reference (their real G1 runs MPPI at 10 Hz); 20 Hz only
+    # amplifies noise on a 0.15-0.25 m/s walker.
+    controller_frequency: 10.0
+    costmap_update_timeout: 0.5
+    # Left at ~0 deliberately. These thresholds zero the odometry twist that
+    # is fed to BOTH the controller and the goal checker, so raising them to
+    # the dead zone backfires three ways: min_y 0.16 > vy_max 0.15 would
+    # report lateral speed as always-zero to the Omni model; the goal
+    # checker's velocity gate would always pass (silently degrading
+    # StoppedGoalChecker to SimpleGoalChecker); and since
+    # ax_max * model_dt = 0.15 < 0.16, believed vx would reset to 0 every
+    # cycle, capping the first control step below vx_max. The dead zone is
+    # handled where it belongs: VelocityDeadbandCritic and the bridge snap.
+    min_x_velocity_threshold: 0.001
+    min_y_velocity_threshold: 0.001
+    min_theta_velocity_threshold: 0.001
+    failure_tolerance: 0.5
+    progress_checker_plugins: [progress_checker]
+    goal_checker_plugins: [goal_checker]
+    controller_plugins: [FollowPath]
+    progress_checker:
+      plugin: nav2_controller::SimpleProgressChecker
+      # 0.30 m / 30 s: with the deadband handled by MPPI + the bridge snap,
+      # there is no reason to wait 120 s for a stalled robot anymore.
+      required_movement_radius: 0.30
+      movement_time_allowance: 30.0
+    goal_checker:
+      # SimpleGoalChecker, not StoppedGoalChecker: this robot has no
+      # reachable speed between 0 and its ~0.15 m/s minimum gait, so a
+      # "must be stopped below 0.05 m/s" gate can only be satisfied once the
+      # robot has fully halted -- which it only does after the goal is
+      # declared reached. Requiring it first deadlocks: the robot orbits the
+      # goal forever. 0.20 m is about one walking step.
+      plugin: nav2_controller::SimpleGoalChecker
+      stateful: true
+      xy_goal_tolerance: 0.25
+      yaw_goal_tolerance: 0.25
+    FollowPath:
+      plugin: nav2_mppi_controller::MPPIController
+      # Horizon: 20 steps x 0.1 s = 2.0 s (reference-proven). model_dt equals
+      # the 10 Hz control period as MPPI docs require.
+      time_steps: 20
+      model_dt: 0.1
+      batch_size: 300
+      iteration_count: 1
+      temperature: 0.3
+      gamma: 0.015
+      # Sampling stds scaled down from the reference (0.3/0.1/0.6) in
+      # proportion to our much lower velocity caps, so samples are not
+      # saturated at the constraint bounds.
+      vx_std: 0.1
+      vy_std: 0.05
+      wz_std: 0.15
+      # OUR safe test limits — not the reference's 0.8/0.3/2.0.
+      vx_max: 0.35
+      # No reversing: velocity_smoother min_velocity[0] is 0.0 and the
+      # humanoid should never walk backwards autonomously.
+      vx_min: 0.0
+      vy_max: 0.20
+      wz_max: 0.60
+      # Match velocity_smoother max_accel [1.5, 0.8, 1.2] (Jazzy-only params).
+      ax_max: 1.5
+      ax_min: -1.5
+      ay_max: 0.8
+      ay_min: -0.8
+      az_max: 1.2
+      # G1 can sidestep -> Omni, as on the reference robot.
+      motion_model: Omni
+      prune_distance: 1.2
+      transform_tolerance: 0.3
+      regenerate_noises: false
+      visualize: false
+      critics:
+        [
+          "ConstraintCritic",
+          "CostCritic",
+          "GoalCritic",
+          "GoalAngleCritic",
+          "PathAlignCritic",
+          "PathFollowCritic",
+          "PathAngleCritic",
+          "PreferForwardCritic",
+          "VelocityDeadbandCritic",
+        ]
+      ConstraintCritic:
+        enabled: true
+        cost_power: 1
+        cost_weight: 4.0
+      GoalCritic:
+        enabled: true
+        cost_power: 1
+        cost_weight: 5.0
+        threshold_to_consider: 1.4
+      GoalAngleCritic:
+        enabled: true
+        cost_power: 1
+        cost_weight: 5.0
+        threshold_to_consider: 0.5
+      PreferForwardCritic:
+        # High weight per reference: strongly suppress backward sampling on a
+        # humanoid (backing up unprompted reads as malfunction).
+        enabled: true
+        cost_power: 1
+        cost_weight: 100.0
+        threshold_to_consider: 0.5
+      # CostCritic replaces the reference's (deprecated-in-spirit)
+      # ObstaclesCritic; Jazzy defaults kept since the reference's
+      # repulsion/critical weights don't map 1:1.
+      CostCritic:
+        enabled: true
+        cost_power: 1
+        cost_weight: 3.81
+        critical_cost: 300.0
+        consider_footprint: false
+        collision_cost: 1000000.0
+        near_goal_distance: 0.5
+        trajectory_point_step: 2
+        inflation_layer_name: inflation_layer
+      PathAlignCritic:
+        enabled: true
+        cost_power: 1
+        cost_weight: 2.0
+        max_path_occupancy_ratio: 0.05
+        trajectory_point_step: 3
+        threshold_to_consider: 0.5
+        offset_from_furthest: 20
+        # Reference had true, but they may rely on it accidentally: with a 2D
+        # planner (Smac2D/NavFn) path poses carry no meaningful orientations,
+        # so tracking them would drag yaw toward garbage. Keep false unless we
+        # switch to a feasible (SE2) planner.
+        use_path_orientations: false
+      PathFollowCritic:
+        enabled: true
+        cost_power: 1
+        cost_weight: 5.0
+        offset_from_furthest: 5
+        threshold_to_consider: 1.4
+      PathAngleCritic:
+        enabled: true
+        cost_power: 1
+        cost_weight: 6.0
+        offset_from_furthest: 4
+        threshold_to_consider: 0.5
+        max_angle_to_furthest: 1.0
+        # Jazzy replacement for Humble's `forward_preference: true`
+        # (0 = FORWARD_PREFERENCE).
+        mode: 0
+      VelocityDeadbandCritic:
+        # The core of the port: make the controller never even PROPOSE speeds
+        # inside the gait dead zone. Measured boundary is 0.18-0.20 m/s
+        # linear -> 0.22 with margin on vx.
+        # vy deadband is 0.0, not the vx value: a lateral deadband at or above
+        # deadband would be unsatisfiable, and since the critic penalizes how
+        # far inside the deadband a velocity sits, weight 5000 would be
+        # minimized by pinning |vy| at its maximum -- a permanent sidestep
+        # bias. Angular deadband is 0.0 for a different reason: in-place
+        # rotation at 0.3 rad/s works, and penalizing small wz would distort
+        # curvature while translating+rotating.
+        enabled: true
+        cost_power: 1
+        cost_weight: 5000.0
+        deadband_velocities: [0.22, 0.0, 0.0]
+
+local_costmap:
+  local_costmap:
+    ros__parameters:
+      use_sim_time: false
+      # 5 m / 5 Hz: smaller + slower than our RPP config's 10 m / 10 Hz per
+      # tuning recommendation P5 (reference goes down to 3 m / 2 Hz).
+      update_frequency: 5.0
+      # 5 Hz, raised from 2: this is the layer an operator watches to see a
+      # barrier appear, and the planner already updates at 5.
+      publish_frequency: 5.0
+      global_frame: odom
+      robot_base_frame: base_link
+      rolling_window: true
+      width: 5
+      height: 5
+      resolution: 0.05
+      footprint: "[[0.28, 0.30], [0.28, -0.30], [-0.24, -0.30], [-0.24, 0.30]]"
+      footprint_padding: 0.03
+      plugins: [obstacle_layer, inflation_layer]
+      obstacle_layer:
+        plugin: nav2_costmap_2d::ObstacleLayer
+        enabled: true
+        observation_sources: scan
+        scan:
+          topic: /scan
+          data_type: LaserScan
+          clearing: true
+          marking: true
+          obstacle_max_range: 20.0
+          obstacle_min_range: 0.10
+          raytrace_max_range: 25.0
+          raytrace_min_range: 0.10
+          max_obstacle_height: 2.0
+      inflation_layer:
+        plugin: nav2_costmap_2d::InflationLayer
+        # 0.40 / 5.0 (was 0.15 / 3.0): a robot whose minimum speed is 0.16 m/s
+        # cannot micro-dodge, so paths must be pushed off walls. Reference
+        # uses 0.42 / 10.0.
+        cost_scaling_factor: 2.5
+        inflation_radius: 0.30
+      always_send_full_costmap: true
+
+global_costmap:
+  global_costmap:
+    ros__parameters:
+      use_sim_time: false
+      update_frequency: 5.0
+      publish_frequency: 5.0
+      global_frame: map
+      robot_base_frame: base_link
+      resolution: 0.05
+      track_unknown_space: false
+      footprint: "[[0.28, 0.30], [0.28, -0.30], [-0.24, -0.30], [-0.24, 0.30]]"
+      footprint_padding: 0.03
+      # obstacle_layer restored 2026-08-12, matching nav2_real.yaml. It had
+      # been dropped because live /scan kept marking the robot's own cell as
+      # occupied ("Start occupied"); that was self-detection of the legs, now
+      # excluded in pointcloud_to_laserscan by range (range_min 0.55) instead
+      # of by cutting the height band above furniture. Without this layer the
+      # planner routes around the saved map only and is blind to anything
+      # that appeared since it was recorded -- including a door that closed.
+      plugins: [static_layer, obstacle_layer, inflation_layer]
+      static_layer:
+        plugin: nav2_costmap_2d::StaticLayer
+        map_subscribe_transient_local: true
+      obstacle_layer:
+        plugin: nav2_costmap_2d::ObstacleLayer
+        enabled: true
+        observation_sources: scan
+        scan:
+          topic: /scan
+          data_type: LaserScan
+          clearing: true
+          marking: true
+          obstacle_max_range: 20.0
+          obstacle_min_range: 0.10
+          raytrace_max_range: 25.0
+          raytrace_min_range: 0.10
+          max_obstacle_height: 2.0
+      inflation_layer:
+        plugin: nav2_costmap_2d::InflationLayer
+        cost_scaling_factor: 2.5
+        inflation_radius: 0.30
+      always_send_full_costmap: true
+
+smoother_server:
+  ros__parameters:
+    use_sim_time: false
+    smoother_plugins: [simple_smoother]
+    simple_smoother:
+      plugin: nav2_smoother::SimpleSmoother
+      tolerance: 1.0e-10
+      max_its: 1000
+      do_refinement: true
+
+behavior_server:
+  ros__parameters:
+    use_sim_time: false
+    local_costmap_topic: local_costmap/costmap_raw
+    global_costmap_topic: global_costmap/costmap_raw
+    local_footprint_topic: local_costmap/published_footprint
+    global_footprint_topic: global_costmap/published_footprint
+    cycle_frequency: 10.0
+    local_frame: odom
+    global_frame: map
+    robot_base_frame: base_link
+    transform_tolerance: 0.30
+    simulate_ahead_time: 1.5
+    max_rotational_vel: 0.35
+    min_rotational_vel: 0.30
+    rotational_acc_lim: 1.20
+    # spin/backup/drive_on_heading recoveries stay REMOVED (see nav2_real.yaml
+    # rationale: surprise in-place spins / backward walking on a real humanoid
+    # read as malfunction, and backup's 0.025 m/s is inside the dead zone).
+    behavior_plugins: [wait]
+    wait:
+      plugin: nav2_behaviors::Wait
+
+bt_navigator:
+  ros__parameters:
+    use_sim_time: false
+    global_frame: map
+    robot_base_frame: base_link
+    odom_topic: /odom
+    default_nav_to_pose_bt_xml: /home/junhyun/g1_isaac_nav_ws/install/g1_isaac_nav/share/g1_isaac_nav/config/navigate_to_pose_no_spin.xml
+    bt_loop_duration: 10
+    default_server_timeout: 20
+    wait_for_service_timeout: 1000
+    action_server_result_timeout: 900.0
+    # navigate_through_poses dropped: its stock BT hard-requires the spin
+    # action server at load time, which we intentionally don't run.
+    navigators: [navigate_to_pose]
+    navigate_to_pose:
+      plugin: nav2_bt_navigator::NavigateToPoseNavigator
+
+velocity_smoother:
+  ros__parameters:
+    use_sim_time: false
+    smoothing_frequency: 20.0
+    scale_velocities: false
+    feedback: OPEN_LOOP
+    max_velocity: [0.35, 0.20, 0.60]
+    # No reverse vx (allow_reversing philosophy kept from RPP config); lateral
+    # and angular stay symmetric.
+    min_velocity: [0.0, -0.20, -0.60]
+    # 1.5 m/s^2 crosses the 0->0.16 dead zone in ~0.1 s instead of 0.3 s, so
+    # the robot stops receiving ignored sub-gait ramp commands (reference uses
+    # up to 2.5).
+    max_accel: [1.5, 0.8, 1.2]
+    max_decel: [-1.5, -0.8, -1.2]
+    odom_topic: /odom
+    odom_duration: 0.10
+    # Deadband handling belongs to MPPI's VelocityDeadbandCritic + the bridge
+    # min-snap, NOT the smoother: [0.04, 0.04, 0.08] never covered the real
+    # 0.04-0.12 gap anyway. Reference also runs [0, 0, 0].
+    deadband_velocity: [0.0, 0.0, 0.0]
+    velocity_timeout: 1.0

@@ -1,0 +1,20 @@
+# Fixture rooms for the interface tests.
+#
+# The suite must never read src/g1_isaac_nav/config/rooms.yaml: that file is
+# operator data and changes the moment real rooms are recorded, which would
+# make the tests fail for reasons that have nothing to do with the code.
+# run_tests.sh points the nodes at this file with -p rooms_file:=...
+#
+# Polygons, not radii: the radius fallback was removed on 2026-09-05, so a
+# room without an outline now has no region at all.
+rooms:
+  N:
+    x: 0.0
+    y: 0.0
+    yaw: 0.0
+    polygon: [[-1.4, -1.5], [1.5, -1.5], [1.5, 1.5], [-1.4, 1.5]]
+  room_b:
+    x: -2.0
+    y: 0.0
+    yaw: 0.0
+    polygon: [[-3.5, -1.5], [-1.6, -1.5], [-1.6, 1.5], [-3.5, 1.5]]

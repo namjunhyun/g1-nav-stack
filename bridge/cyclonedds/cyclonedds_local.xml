@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!--
+  Loopback only, for work that needs no robot: running the interface tests
+  against a mock Nav2.
+
+  The robot-LAN configs pin enp3s0, and with the robot powered off that
+  interface is DOWN. Cyclone then refuses to create a domain at all -- "does
+  not match an available interface", followed by "error creating node" -- so
+  nothing ROS-shaped could be run at a desk without the robot switched on.
+
+  Loopback also keeps this traffic off the robot LAN, so an offline replay can
+  never be mistaken for, or interfere with, a live session.
+-->
+<CycloneDDS xmlns="https://cdds.io/config">
+  <Domain Id="any">
+    <General>
+      <Interfaces>
+        <NetworkInterface name="lo" priority="default" multicast="true" />
+      </Interfaces>
+      <AllowMulticast>true</AllowMulticast>
+    </General>
+  </Domain>
+</CycloneDDS>

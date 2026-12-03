@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<CycloneDDS xmlns="https://cdds.io/config">
+  <Domain Id="any">
+    <General>
+      <Interfaces>
+        <NetworkInterface name="enp3s0" priority="default" multicast="default" />
+      </Interfaces>
+      <AllowMulticast>spdp</AllowMulticast>
+    </General>
+    <Discovery>
+      <!-- Ten participants was not enough.
+           CycloneDDS gives each process on a host a participant index and
+           MaxAutoParticipantIndex defaults to 9, so the eleventh ROS process
+           on this domain fails to create a node at all. This stack runs
+           about thirty: Nav2 seven, SLAM, FAST-LIO, the laser converter, ten
+           interface nodes, RViz, the detector, the console, plus every
+           throwaway diagnostic script. It had been sitting just under the
+           limit; going over showed up as the console reporting no ROS while
+           the robot itself was running fine (2026-09-10).
+           Sixty leaves room for the stack, the tools, and a handful of
+           short-lived scripts at the same time. -->
+      <ParticipantIndex>auto</ParticipantIndex>
+      <MaxAutoParticipantIndex>60</MaxAutoParticipantIndex>
+    </Discovery>
+  </Domain>
+</CycloneDDS>

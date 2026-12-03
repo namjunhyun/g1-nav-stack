@@ -1,0 +1,285 @@
+# RViz redraws the TF display on every message, and fast_lio publishes
+# odom->base_link at 229 Hz: two frames, 229 redraws a second, and the
+# whole view stutters.  TF 'Update Interval' is set to 0.5 s below --
+# plenty for watching where the robot is, and the transforms themselves
+# are untouched, so Nav2 and the runner still see every one (2026-09-12).
+# Odometry and the FAST-LIO Path display are off for the same reason:
+# 197 Hz of arrows and a 6390-pose line re-rendered every second.
+# Global/Local Plan are off. reachability_server asks the planner for a route
+# to every room on every poll, and the planner publishes each answer on
+# /plan -- so with no goal at all the display redrew a path that jumped
+# between 6 and 160 poses once a second. Nothing in the display can tell a
+# reachability probe from the robot's real plan, so it showed a flicker and
+# no information (measured 2026-09-12).
+
+Panels:
+- Class: rviz_common/Displays
+  Help Height: 78
+  Name: Displays
+  Property Tree Widget:
+    Expanded:
+    - /Global Options1
+    - /Cloud (map)1
+    - /Cloud (current scan)1
+    Splitter Ratio: 0.5
+  Tree Height: 700
+- Class: rviz_common/Views
+  Name: Views
+Visualization Manager:
+  Class: ''
+  Displays:
+  - Alpha: 0.5
+    Cell Size: 1
+    Class: rviz_default_plugins/Grid
+    Color: 160; 160; 164
+    Enabled: true
+    Name: Grid
+    Reference Frame: odom
+    Value: true
+  - Class: rviz_default_plugins/TF
+    Enabled: true
+    Frame Timeout: 15
+    Name: TF
+    Show Arrows: false
+    Show Axes: true
+    Show Names: false
+    Value: true
+    Update Interval: 0.5
+  - Alpha: 1
+    Autocompute Intensity Bounds: true
+    Class: rviz_default_plugins/PointCloud2
+    Color Transformer: AxisColor
+    Axis: Z
+    Decay Time: 0
+    Enabled: false
+    Name: Cloud (map)
+    Position Transformer: XYZ
+    Style: Points
+    Topic:
+      Depth: 5
+      Durability Policy: Volatile
+      History Policy: Keep Last
+      Reliability Policy: Reliable
+      Value: /cloud_registered
+    Use Fixed Frame: true
+    Value: false
+  - Alpha: 1
+    Autocompute Intensity Bounds: true
+    Class: rviz_default_plugins/PointCloud2
+    Color: 255; 0; 0
+    Color Transformer: FlatColor
+    Decay Time: 0
+    Enabled: false
+    Name: Cloud (current scan)
+    Position Transformer: XYZ
+    Size (Pixels): 3
+    Style: Points
+    Topic:
+      Depth: 5
+      Durability Policy: Volatile
+      History Policy: Keep Last
+      Reliability Policy: Reliable
+      Value: /cloud_registered_base
+    Use Fixed Frame: true
+    Value: false
+  - Alpha: 0.7
+    Class: rviz_default_plugins/Map
+    Color Scheme: map
+    Enabled: true
+    Name: Map
+    Topic:
+      Depth: 5
+      Durability Policy: Transient Local
+      History Policy: Keep Last
+      Reliability Policy: Reliable
+      Value: /map_once
+    Value: true
+  - Alpha: 0.6
+    Class: rviz_default_plugins/Map
+    Color Scheme: costmap
+    Enabled: false
+    Name: Local Costmap
+    Topic:
+      Depth: 5
+      Durability Policy: Volatile
+      History Policy: Keep Last
+      Reliability Policy: Reliable
+      Value: /local_costmap/costmap
+    Value: true
+  - Alpha: 0.4
+    Class: rviz_default_plugins/Map
+    Color Scheme: costmap
+    Enabled: false
+    Name: Global Costmap
+    Topic:
+      Depth: 5
+      Durability Policy: Transient Local
+      History Policy: Keep Last
+      Reliability Policy: Reliable
+      Value: /global_costmap/costmap
+    Value: false
+  - Alpha: 1
+    Buffer Length: 1
+    Class: rviz_default_plugins/LaserScan
+    Color: 0; 255; 0
+    Color Transformer: FlatColor
+    Decay Time: 0
+    Name: LaserScan
+    Size (m): 0.05
+    Style: Flat Squares
+    Topic:
+      Depth: 5
+      Durability Policy: Volatile
+      History Policy: Keep Last
+      Reliability Policy: Reliable
+      Value: /scan
+    Value: true
+  - Class: rviz_default_plugins/Path
+    Color: 25; 255; 0
+    Enabled: false
+    Name: FAST-LIO Path
+    Topic:
+      Depth: 5
+      Durability Policy: Volatile
+      History Policy: Keep Last
+      Reliability Policy: Reliable
+      Value: /path
+    Value: true
+  - Class: rviz_default_plugins/Odometry
+    Enabled: false
+    Keep: 1
+    Name: Odometry
+    Shape:
+      Value: Arrow
+    Topic:
+      Depth: 5
+      Durability Policy: Volatile
+      History Policy: Keep Last
+      Reliability Policy: Reliable
+      Value: /odom
+    Value: true
+  - Class: rviz_default_plugins/MarkerArray
+    Enabled: true
+    Name: Rooms
+    Namespaces: {}
+    Topic:
+      Depth: 5
+      Durability Policy: Volatile
+      History Policy: Keep Last
+      Reliability Policy: Reliable
+      Value: /g1_nav/room_markers
+    Value: true
+  - Class: rviz_default_plugins/MarkerArray
+    Enabled: true
+    Name: Objects
+    Namespaces: {}
+    Topic:
+      Depth: 5
+      Durability Policy: Volatile
+      History Policy: Keep Last
+      Reliability Policy: Reliable
+      Value: /g1_perception/object_markers
+    Value: true
+  - Class: rviz_default_plugins/MarkerArray
+    Enabled: true
+    Name: Room drawing
+    Namespaces: {}
+    Topic:
+      Depth: 5
+      Durability Policy: Volatile
+      History Policy: Keep Last
+      Reliability Policy: Reliable
+      Value: /g1_nav/region_preview
+    Value: true
+  - Class: rviz_default_plugins/Pose
+    Color: 255; 0; 255
+    Enabled: true
+    Head Length: 0.3
+    Head Radius: 0.15
+    Name: Nav Goal
+    Shaft Length: 0.5
+    Shaft Radius: 0.05
+    Shape: Arrow
+    Topic:
+      Depth: 5
+      Durability Policy: Volatile
+      History Policy: Keep Last
+      Reliability Policy: Reliable
+      Value: /goal_pose
+    Value: true
+  - Class: rviz_default_plugins/Path
+    Color: 255; 128; 0
+    Enabled: false
+    Line Style: Lines
+    Line Width: 0.05
+    Name: Global Plan
+    Topic:
+      Depth: 5
+      Durability Policy: Volatile
+      History Policy: Keep Last
+      Reliability Policy: Reliable
+      Value: /plan
+    Value: true
+  - Class: rviz_default_plugins/Path
+    Alpha: 1
+    Color: 0; 191; 255
+    Enabled: false
+    Line Style: Lines
+    Line Width: 0.03
+    Name: Local Plan
+    Topic:
+      Depth: 5
+      Durability Policy: Volatile
+      History Policy: Keep Last
+      Reliability Policy: Reliable
+      Value: /local_plan
+    Value: true
+  Enabled: true
+  Global Options:
+    Background Color: 48; 48; 48
+    Fixed Frame: map
+    Frame Rate: 30
+  Name: root
+  Tools:
+  - Class: rviz_default_plugins/MoveCamera
+  - Class: rviz_default_plugins/Select
+  - Class: rviz_default_plugins/FocusCamera
+  - Class: rviz_default_plugins/SetInitialPose
+    Topic:
+      Depth: 5
+      Durability Policy: Volatile
+      History Policy: Keep Last
+      Reliability Policy: Reliable
+      Value: /initialpose
+  - Class: rviz_default_plugins/SetGoal
+    Topic:
+      Depth: 5
+      Durability Policy: Volatile
+      History Policy: Keep Last
+      Reliability Policy: Reliable
+      Value: /goal_pose
+  - Class: rviz_default_plugins/PublishPoint
+    Single click: true
+    Topic:
+      Depth: 5
+      Durability Policy: Volatile
+      History Policy: Keep Last
+      Reliability Policy: Reliable
+      Value: /clicked_point
+  Views:
+    Current:
+      Class: rviz_default_plugins/TopDownOrtho
+      Angle: 0
+      Invert Z Axis: false
+      Name: Current View
+      Near Clip Distance: 0.01
+      Scale: 50
+      Target Frame: base_link
+      X: 0
+      Y: 0
+    Saved: null
+Window Geometry:
+  Height: 1000
+  Width: 1600
+  X: 60
+  Y: 60
