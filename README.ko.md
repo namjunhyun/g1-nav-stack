@@ -32,6 +32,10 @@ G1이 자기 다리로 실험실을 걸어가는 모습입니다 -- 뒤로 끌�
 
 실기 G1으로 촬영한 화면입니다 (2026-08-10).
 
+<img src="docs/media/room_zones_abcd.png" width="420" alt="실험실 지도를 A~D 네 방으로 나눈 그림" />
+
+실험실 지도를 A~D 네 방으로 나눈 그림입니다. 점은 방마다 정한 목표 위치, 화살표는 도착했을 때 로봇이 바라보는 방향입니다. 빨간 X는 바닥에 테이프로 표시한 출발점(지도 원점)이고, 빨간 막대는 장애물 위치입니다.
+
 - **좌표 설정**: 왼쪽 RViz는 FAST-LIO + slam_toolbox가 실시간으로 만드는
   지도이고, 오른쪽 창이 Room Manager GUI(`scripts/start_room_gui.sh`, 또는
   `ros2 run g1_isaac_nav room_manager_gui`)입니다. 로봇을 원하는 위치까지
