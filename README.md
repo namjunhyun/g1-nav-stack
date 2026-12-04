@@ -33,9 +33,9 @@ falls over if you get it wrong.
 
 Recorded on the real G1, 2026-08-10.
 
-<img src="docs/media/room_zones_abcd.png" width="420" alt="Lab map split into four rooms A-D" />
+<img src="docs/media/room_zones_abcd.png" width="360" alt="Lab map split into four rooms A-D" /> <img src="docs/media/rviz_rooms_live.png" width="440" alt="RViz on the real G1 showing rooms A-D on the live costmap" />
 
-The lab map split into four rooms, A–D. Each dot is a room's goal pose and the arrow is the heading the robot ends up facing; the red X is the taped start mark (the map origin) and the red bars are obstacle placements.
+The lab map split into four rooms, A–D. Each dot is a room's goal pose and the arrow is the heading the robot ends up facing; the red X is the taped start mark (the map origin) and the red bars are obstacle placements. Right: the same four rooms in RViz on the real robot (2026-09-05) -- room outlines and goal arrows drawn over the live costmap and lidar scan, with the robot standing in room D.
 
 - **Defining coordinates**: RViz on the left shows the map FAST-LIO +
   slam_toolbox are building live; the window on the right is the Room
